@@ -1,0 +1,30 @@
+[package]
+name = "okitsunami-bevy"
+version = "1.0.0"
+edition = "2021"
+description = "沖つ波 — Bevy実装(帆船・戦艦・漁船セーリングゲーム)"
+
+[dependencies]
+# APIの安定性を優先して 0.16 系に固定(0.17+への更新は別途検証してから)
+bevy = "0.16"
+# 音はrodioを直接使ってWebAudio相当のDSP合成を行う(bevy_audioは経由しない)
+rodio = "0.20"
+# 手続きテクスチャ生成
+image = "0.25"
+imageproc = "0.25"
+ab_glyph = "0.2"
+# 設定・戦績の永続化
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+rand = "0.8"
+
+[profile.dev]
+opt-level = 1
+
+# 依存クレートは最適化してビルド(Bevyの定石。実行速度が桁違いに変わる)
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
