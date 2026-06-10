@@ -7,27 +7,31 @@
 |---|---|---|
 | ![昼のガレオン](docs/screenshot-noon.png) | ![夜間航行](docs/screenshot-night.png) | ![戦艦](docs/screenshot-battleship.png) |
 
-## 2つの実装
+## 3つの実装
 
-| | PC版(本流) | モバイル版(凍結) |
-|---|---|---|
-| 場所 | [`okitsunami/`](okitsunami/) | [`ocean-sailing.html`](ocean-sailing.html) |
-| 技術 | React + TypeScript + Three.js r184 + Tauri 2(Rust) | 単一HTML + Three.js r128 |
-| 対象 | macOS ネイティブアプリ / ブラウザ | iPhone Safari(ファイルを開くだけ) |
+| | Bevy版(本流) | Web技術版 | モバイル版(凍結) |
+|---|---|---|---|
+| 場所 | [`okitsunami-bevy/`](okitsunami-bevy/) | [`okitsunami/`](okitsunami/) | [`ocean-sailing.html`](ocean-sailing.html) |
+| 技術 | Rust + Bevy 0.16(フルRust) | React + TypeScript + Three.js + Tauri 2 | 単一HTML + Three.js r128 |
+| 対象 | ネイティブアプリ | macOS ネイティブ / ブラウザ | iPhone Safari |
 
-PC版はモバイル版の全システムを移植したうえで、ACESトーンマッピング・ブルーム・MSAA・動的シャドウ・マウス見回し/ズーム・Rustによる設定/戦績の永続化を追加しています。
+Bevy版はWeb技術版の全システム(ゲルストナー波・昼夜/天候・3船種・物理・戦闘・DSP合成音・HUD)をフルRustに移植したものです。テクスチャは手続き生成、音はリアルタイムDSP合成、フォントはバイナリ埋め込みで、**実行ファイル1個で動きます**。
 
-## 起動方法(PC版)
+## 起動方法
 
-要件: Node.js 18+ / Rust(stable)/ macOS
+要件: Rust(stable)/ macOS
 
 ```bash
+# Bevy版(本流)
+cd okitsunami-bevy
+cargo run            # 起動(初回ビルドは数分)
+cargo build --release  # 配布ビルド → target/release/okitsunami-bevy
+
+# Web技術版
 cd okitsunami
 npm install
-
-npm run tauri dev    # ネイティブウィンドウで起動(初回はRustコンパイルで1〜2分)
-npm run dev          # ブラウザのみで起動 → http://localhost:1420
-npm run tauri build  # 配布用 .app / .dmg を生成
+npm run tauri dev    # ネイティブウィンドウで起動
+npm run dev          # ブラウザのみ → http://localhost:1420
 ```
 
 モバイル版は `ocean-sailing.html` をSafariで開くだけです(ビルド不要・依存はCDNのThree.jsのみ)。

@@ -2,12 +2,40 @@
 
 リアリティ重視の海洋ゲーム(ユーザーの好み:「手を抜くことなく徹底的に」)。コメント・UI文言は日本語。
 
-## 2つの実装
+## 3つの実装
 
-1. **`okitsunami/`(本流・PC版)** — React + TypeScript + Three.js r184 + Tauri 2(Rust)。macOSネイティブアプリ化対応。
-2. **`ocean-sailing.html`(旧モバイル版・凍結)** — 単一HTML+Three.js r128。iPhone Safariで開くだけで遊べる。**原則変更しない**(参照実装として保持)。
+1. **`okitsunami-bevy/`(本流・フルRust版)** — Bevy 0.16。最も新しい実装。
+2. **`okitsunami/`(Web技術版)** — React + TypeScript + Three.js r184 + Tauri 2。Bevy版の移植元として参照実装の役割も持つ。
+3. **`ocean-sailing.html`(旧モバイル版・凍結)** — 単一HTML+Three.js r128。iPhone Safariで開くだけで遊べる。**原則変更しない**。
 
-## PC版の起動・ビルド
+## Bevy版の起動・開発
+
+```bash
+cd okitsunami-bevy
+cargo run                # 起動(初回ビルドは数分)
+cargo run -- --verify    # 自動スクリーンショット検証(/tmp/okb-*.png に3枚保存して自己終了)
+cargo check              # 変更後は必ず
+cargo build --release    # 配布ビルド
+```
+
+### Bevy版の構造(TS版と同じモジュール分割)
+
+- `core.rs` = 契約(リソース・コンポーネント・イベント)。**変更は慎重に**
+- `waves.rs` = 波の単一ソース(CPU `sea_height` + `wave_wgsl()` でWGSL文字列生成)
+- `ocean.rs`/`sky.rs` = カスタムMaterial(固定ハンドル+`Shader::from_wgsl`、specializeでcull無効)
+- `ships/common.rs` の `extrude_hull` は THREE.ExtrudeGeometry 準拠(外向きマイター拡張+両端ベベルテーパー)
+- 音は `audio/`(rodio直接・専用スレッド・BedParams のAtomicでパラメータ共有)
+- フォントはバイナリ埋め込み(`textures.rs::FONT_BYTES`)。assets/ディレクトリは実行時不要
+- **フォントは静的OTF必須**。可変フォント(NotoSansJP[wght])はcosmic-textのシェーピングで数字・欧文の字送りが崩れる(実証済み)
+
+### Bevy版の追加地雷
+
+- GLSL→WGSL: `smoothstep(a,b,x)` で a>b は未定義 → `1.0 - smoothstep(b,a,x)` に書き換える
+- 環境光換算: TS強度1 ↔ AmbientLight.brightness 32000/(2.4π)。HemisphereLight相当は環境光の色に畳み込み済み(world.rs)
+- THREEとBevyのプリミティブの向き差: TorusはXY面→XZ面、CylinderGeometry(r1,r2)=ConicalFrustum{top,bottom}
+- `Mut<Text>` への同値再代入は再シェーピングを誘発 → 比較してから書く(hud.rsのset_text!参照)
+
+## Web技術版(okitsunami/)の起動・ビルド
 
 ```bash
 cd okitsunami
