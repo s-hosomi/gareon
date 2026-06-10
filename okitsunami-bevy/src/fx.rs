@@ -198,7 +198,6 @@ pub fn consume_fx_events(
                 ev.vel.z + (rng.gen::<f32>() - 0.5) * 1.6,
             );
             p.life = 1.6 + rng.gen::<f32>() * 1.4;
-            tf.scale = Vec3::ONE; // 膨らみアニメをリセット
             *vis = Visibility::Visible;
         }
     }
@@ -252,9 +251,6 @@ pub fn update_smoke(
         tf.translation.x += p.vel.x * dt;
         tf.translation.y += (p.vel.y + 0.5) * dt;
         tf.translation.z += p.vel.z * dt;
-        // ゆっくり膨らむ(Points非対応のかわりにスケールで表現)
-        let s = (tf.scale.x + 0.45 * dt).min(2.2);
-        tf.scale = Vec3::splat(s);
         if p.life <= 0.0 {
             tf.translation.y = -100.0;
             *vis = Visibility::Hidden;

@@ -122,7 +122,7 @@ pub fn update_lightning(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut query: Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>, &mut Visibility), With<LightningBolt>>,
 ) {
-    let dt = time.delta_secs();
+    let dt = time.delta_secs().min(0.05);
     let Ok((mesh3d, mat3d, mut visibility)) = query.single_mut() else {
         return;
     };

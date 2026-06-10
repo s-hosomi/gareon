@@ -57,6 +57,7 @@ fn main() {
     .init_resource::<wildlife::DolphinState>()
     .init_resource::<fx::FxPools>()
     .init_resource::<menu::SelectedShip>()
+    .init_resource::<hud::UiPumpHeld>()
     .insert_resource(persist::load_stats())
     .insert_resource(VerifyMode {
         enabled: verify,
@@ -150,6 +151,7 @@ fn main() {
             menu::handle_sink,
             persist::track_stats,
         )
+            .chain() // 順序を決定的に(hud_interaction→次フレームのkeyboard_inputの前提を固定)
             .after(fx::billboard_particles)
             .run_if(in_state(GamePhase::Playing)),
     )

@@ -138,6 +138,7 @@ pub fn keyboard_input(
     mut ship: ResMut<PlayerShip>,
     mut fire: EventWriter<FireBroadside>,
     audio: Option<Res<AudioCtl>>,
+    ui_pump: Res<crate::hud::UiPumpHeld>,
     mut key_accum: Local<f32>,
     mut prev_pump_key: Local<bool>,
 ) {
@@ -183,10 +184,8 @@ pub fn keyboard_input(
         ship.trim = clamp(ship.trim - 0.02, 0.0, 1.0);
         ship.auto_trim = false;
     }
-    // 排水:毎フレーム「Pキーの押下状態」を書く(TS版 pumping = uiPumpHeld || keys.P)。
-    // UIの排水ボタンは後段の hud_interaction が押下中のみ true で上書きするので、
-    // ボタンを離した次のフレームでここが false に戻す。
+    // 排水:TS版 processKeys と同じく「UIボタン押下 || Pキー」を書く
     let pump_key = keys.pressed(KeyCode::KeyP);
-    ship.pumping = pump_key;
+    ship.pumping = pump_key || ui_pump.0;
     *prev_pump_key = pump_key;
 }

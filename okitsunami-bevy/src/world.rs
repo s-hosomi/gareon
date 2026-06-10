@@ -208,10 +208,10 @@ pub fn spawn_world_lighting(mut commands: Commands) {
         Transform::from_xyz(-180.0, 96.0, -105.0).looking_at(Vec3::ZERO, Vec3::Y),
         SunLight,
     ));
-    // 環境光(TS版 AmbientLight 0x6e8fa0。毎フレーム update_world が上書きする)
+    // 環境光(TS版 AmbientLight 0x6e8fa0×1.2。毎フレーム update_world が上書きする)
     commands.insert_resource(AmbientLight {
-        color: vcol(hex(0x6e8fa0)),
-        brightness: 0.75 * 400.0,
+        color: vcol(hex(0x6e8fa0) * 1.2),
+        brightness: 32000.0 / (2.4 * PI),
         affects_lightmapped_meshes: true,
     });
 }
@@ -228,6 +228,8 @@ pub fn update_world(
     mut ambient: ResMut<AmbientLight>,
     mut fog: Query<&mut DistanceFog>,
     lamps: Query<&BoatLamp>,
+    new_lamps: Query<(), Added<BoatLamp>>,
+    mut prev_emissive: Local<Option<f32>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut lantern: Query<&mut PointLight, With<LanternLight>>,
     mut sounds: EventWriter<SoundEvent>,
@@ -307,11 +309,17 @@ pub fn update_world(
         // Bevyはlux指定。昼晴天(light_int≈1.25)で約40000lux、夜・嵐で下がる
         dl.illuminance = light_int * 32000.0;
     }
-    ambient.color = vcol(world.colors.amb);
-    // TS版: (palAmbInt*(1-storm*0.3) + flash*1.1)*1.6 → Bevyはcd/m^2なので×400に換算
-    ambient.brightness = (world.pal_amb_int * (1.0 - storm * 0.3) + world.flash * 1.1) * 400.0;
-    // ※TS版の HemisphereLight(色C.mid/地面C.fog×0.35, 0.5*(1-night*0.5))は
-    //   Bevyに相当物がないため省略(AmbientLightの係数で統合時に吸収する)
+    // 環境光 = TS版 AmbientLight + HemisphereLight(垂直面平均)の統合。
+    //   AmbientLight: C.amb × (palAmbInt*(1-storm*0.3)+flash*1.1)*1.6
+    //   HemisphereLight: 空C.mid/地面C.fog×0.35 の平均 × 0.5*(1-night*0.5)
+    // スケールは太陽の lux 換算に合わせる:TS強度1 = 32000/2.4 lux。
+    // Bevyの拡散は illuminance×NdotL/π、AmbientLightは brightness がそのまま
+    // 輝度になるため、TS強度1 ↔ brightness 32000/(2.4*π) ≈ 4244 cd/m^2。
+    let amb_int = (world.pal_amb_int * (1.0 - storm * 0.3) + world.flash * 1.1) * 1.6;
+    let hemi_int = 0.5 * (1.0 - world.night * 0.5);
+    let hemi_avg = (world.colors.mid + world.colors.fog * 0.35) * 0.5;
+    ambient.color = vcol(world.colors.amb * amb_int + hemi_avg * hemi_int);
+    ambient.brightness = 32000.0 / (2.4 * PI);
 
     // --- 霧(嵐と雨で視界が落ちる) ---
     let fog_far = (lerp(460.0, 195.0, storm) - world.rain_amt * 55.0) * (1.0 - night * 0.22);
@@ -330,10 +338,17 @@ pub fn update_world(
     for mut pl in lantern.iter_mut() {
         pl.intensity = lamp_glow * 200_000.0; // Bevy PointLightはlumen指定なので物理換算で強め
     }
+    // emissive書き込みは値が動いたとき+船を組み替えた直後のみ
+    // (毎フレームget_mutするとランプ材質が常時GPU再準備されるため)
     let emissive_int = 0.25 + lamp_glow * 1.3;
-    for lamp in lamps.iter() {
-        if let Some(mat) = materials.get_mut(&lamp.mat) {
-            mat.emissive = lamp.color.to_linear() * emissive_int;
+    let lamps_changed = !new_lamps.is_empty();
+    let prev = prev_emissive.unwrap_or(f32::NAN);
+    if (emissive_int - prev).abs() > 1e-3 || prev.is_nan() || lamps_changed {
+        *prev_emissive = Some(emissive_int);
+        for lamp in lamps.iter() {
+            if let Some(mat) = materials.get_mut(&lamp.mat) {
+                mat.emissive = lamp.color.to_linear() * emissive_int;
+            }
         }
     }
 

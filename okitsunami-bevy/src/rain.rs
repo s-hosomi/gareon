@@ -89,22 +89,26 @@ pub fn update_rain(
     cam: Query<&Transform, With<Camera3d>>,
     mut query: Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>, &mut Visibility), With<RainLines>>,
 ) {
-    let dt = time.delta_secs();
+    let dt = time.delta_secs().min(0.05);
     let Ok((mesh3d, mat3d, mut visibility)) = query.single_mut() else {
         return;
     };
     let amt = world.rain_amt;
     let visible = amt > 0.02;
-    *visibility = if visible {
-        Visibility::Visible
-    } else {
-        Visibility::Hidden
-    };
-    if let Some(mat) = materials.get_mut(&mat3d.0) {
-        mat.base_color.set_alpha(amt * 0.45);
+    let was_visible = *visibility != Visibility::Hidden;
+    if visible != was_visible {
+        *visibility = if visible {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
     }
+    // 無雨時はマテリアル書き込みもしない(常時GPU再準備を避ける)
     if !visible {
         return;
+    }
+    if let Some(mat) = materials.get_mut(&mat3d.0) {
+        mat.base_color.set_alpha(amt * 0.45);
     }
 
     let wv = wind.vec();

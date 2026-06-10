@@ -45,6 +45,11 @@ fn warn_color() -> Color {
 #[derive(Component)]
 pub struct HudRoot;
 
+/// UI排水ボタンの押下状態(TS版 uiPumpHeld 相当)。
+/// hud_interaction が毎フレーム書き、camera::keyboard_input が P キーとORで合成する。
+#[derive(Resource, Default)]
+pub struct UiPumpHeld(pub bool);
+
 /// HUD更新対象を識別するマーカー群
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub enum HudItem {
@@ -907,27 +912,37 @@ pub fn update_hud(
 
     /* --- テキスト --- */
     for (item, mut text) in &mut texts {
+        // 同値の再代入を避ける(Changed<Text>が立つと毎フレーム再シェーピングが走るため、
+        // 比較は不変参照で行い、異なるときだけ可変アクセスする)
+        macro_rules! set_text {
+            ($want:expr) => {{
+                let want = $want;
+                if text.0 != want {
+                    text.0 = want;
+                }
+            }};
+        }
         match item {
-            // リロード中は残秒、撃てるときは砲のラベル(毎フレーム)
+            // リロード中は残秒、撃てるときは砲のラベル(値が変わったときのみ)
             HudItem::FireLText => {
-                text.0 = if rl > 0 {
+                set_text!(if rl > 0 {
                     rl.to_string()
                 } else {
                     labels.first().copied().unwrap_or("").to_string()
-                };
+                });
             }
             HudItem::FireRText => {
-                text.0 = if rr > 0 {
+                set_text!(if rr > 0 {
                     rr.to_string()
                 } else {
                     labels.get(1).copied().unwrap_or("").to_string()
-                };
+                });
             }
             HudItem::TrimValue => {
-                text.0 = format!("{}%", (ship.trim * 100.0).round() as i32);
+                set_text!(format!("{}%", (ship.trim * 100.0).round() as i32));
             }
             HudItem::AutoTrimText => {
-                text.0 = format!("自動トリム {}", if ship.auto_trim { "ON" } else { "OFF" });
+                set_text!(format!("自動トリム {}", if ship.auto_trim { "ON" } else { "OFF" }));
             }
             /* ---- 以下0.2秒間引き ---- */
             HudItem::SpeedText if slow => {
@@ -1061,7 +1076,13 @@ pub fn hud_interaction(
     )>,
     mut ship: ResMut<PlayerShip>,
     mut fire: EventWriter<FireBroadside>,
+    mut ui_pump: ResMut<UiPumpHeld>,
 ) {
+    // 排水ボタンの押下状態を毎フレーム評価(TS版 uiPumpHeld 相当。
+    // camera::keyboard_input が次フレームに pumping = P || ui_pump で合成する)
+    ui_pump.0 = held
+        .iter()
+        .any(|(i, item, _, _)| matches!(item, HudItem::PumpButton) && *i == Interaction::Pressed);
     /* --- 押した瞬間に反応するボタン --- */
     for (interaction, item) in &clicked {
         if *interaction != Interaction::Pressed {
@@ -1089,10 +1110,8 @@ pub fn hud_interaction(
             continue;
         }
         match item {
-            // 排水: 押している間 pumping=true。
-            // ※falseへの復帰はキーボード入力系(camera::keyboard_input)が
-            //   毎フレーム pumping=keys(P) を書くことで行われ、本システムは
-            //   その後にORで上書きする(TS版 uiPumpHeld || keys.P と同じ)
+            // 排水: 押している間 pumping=true(即時反映。
+            // 離した後のfalse復帰は UiPumpHeld 経由で keyboard_input が行う)
             HudItem::PumpButton => {
                 ship.pumping = true;
             }
