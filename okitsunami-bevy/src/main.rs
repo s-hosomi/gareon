@@ -3,6 +3,7 @@
 
 mod audio;
 mod camera;
+mod collision;
 mod combat;
 mod core;
 mod fx;
@@ -29,12 +30,19 @@ use bevy::window::PresentMode;
 
 fn main() {
     let verify = std::env::args().any(|a| a == "--verify");
+    // --scale1: スケール係数1.0強制(非Retinaディスプレイの再現テスト用)
+    let scale1 = std::env::args().any(|a| a == "--scale1");
+
+    let mut resolution: bevy::window::WindowResolution = (1600.0, 1000.0).into();
+    if scale1 {
+        resolution = resolution.with_scale_factor_override(1.0);
+    }
 
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "沖つ波 — Okitsunami".into(),
-            resolution: (1600.0, 1000.0).into(),
+            resolution,
             present_mode: PresentMode::AutoVsync,
             ..default()
         }),
@@ -57,7 +65,21 @@ fn main() {
     .init_resource::<wildlife::DolphinState>()
     .init_resource::<fx::FxPools>()
     .init_resource::<menu::SelectedShip>()
-    .init_resource::<hud::UiPumpHeld>()
+    .init_resource::<hud::UiPumpHeld>();
+
+    // フォントはOnEnter(Intro)がStartupより先に走るため、App構築時に登録する
+    // (初期ステートのOnEnterはStartupスケジュールより先に実行される)
+    {
+        let font = Font::try_from_bytes(ships::textures::FONT_BYTES.to_vec())
+            .expect("埋め込みフォントの読み込みに失敗");
+        let handle = app.world_mut().resource_mut::<Assets<Font>>().add(font);
+        app.insert_resource(CommonAssets {
+            font: handle,
+            ..default()
+        });
+    }
+
+    app
     .insert_resource(persist::load_stats())
     .insert_resource(VerifyMode {
         enabled: verify,
@@ -74,7 +96,6 @@ fn main() {
     .add_systems(
         Startup,
         (
-            load_common_assets,
             camera::spawn_camera,
             world::spawn_world_lighting,
             ocean::spawn_ocean,
@@ -131,6 +152,7 @@ fn main() {
             combat::fire_broadside,
             combat::update_balls,
             combat::update_enemy,
+            collision::ship_collision,
             fx::consume_fx_events,
             fx::update_spray,
             fx::update_smoke,
@@ -172,13 +194,6 @@ fn main() {
     app.run();
 }
 
-/// フォント等の共有アセット読み込み
-/// (バイナリ埋め込み。実行ファイル単体で動き、assets/ディレクトリ不要)
-fn load_common_assets(mut fonts: ResMut<Assets<Font>>, mut common: ResMut<CommonAssets>) {
-    let font = Font::try_from_bytes(ships::textures::FONT_BYTES.to_vec())
-        .expect("埋め込みフォントの読み込みに失敗");
-    common.font = fonts.add(font);
-}
 
 /// 起動時にガレオンを組んでおく(イントロ背景にも映る)
 fn initial_boat(mut request: ResMut<RebuildRequest>) {

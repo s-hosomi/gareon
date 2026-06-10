@@ -22,6 +22,13 @@ pub fn run_verify(
     }
     vm.frame += 1;
     match vm.frame {
+        25 => {
+            // イントロ画面(船カード・説明テキスト)
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("/tmp/okb-intro.png"));
+            vm.shots_taken += 1;
+        }
         30 => {
             // 出航(ガレオン)・正午快晴に固定
             next.set(GamePhase::Playing);
@@ -58,7 +65,18 @@ pub fn run_verify(
                 .observe(save_to_disk("/tmp/okb-battleship.png"));
             vm.shots_taken += 1;
         }
-        560 => {
+        520 => {
+            // 漁船に組み替え
+            rebuild.0 = Some(ShipType::Fishing);
+            ship.trim = 0.7;
+        }
+        660 => {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("/tmp/okb-fishing.png"));
+            vm.shots_taken += 1;
+        }
+        720 => {
             info!("verify: スクリーンショット{}枚保存、終了します", vm.shots_taken);
             exit.write(AppExit::Success);
         }
