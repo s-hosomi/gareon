@@ -171,8 +171,11 @@ fn main() {
 }
 
 /// フォント等の共有アセット読み込み
-fn load_common_assets(asset_server: Res<AssetServer>, mut common: ResMut<CommonAssets>) {
-    common.font = asset_server.load("fonts/NotoSansJP-Regular.ttf");
+/// (バイナリ埋め込み。実行ファイル単体で動き、assets/ディレクトリ不要)
+fn load_common_assets(mut fonts: ResMut<Assets<Font>>, mut common: ResMut<CommonAssets>) {
+    let font = Font::try_from_bytes(ships::textures::FONT_BYTES.to_vec())
+        .expect("埋め込みフォントの読み込みに失敗");
+    common.font = fonts.add(font);
 }
 
 /// 起動時にガレオンを組んでおく(イントロ背景にも映る)
