@@ -1,0 +1,614 @@
+/* 沖つ波 — PC向けHUDスタイル */
+:root {
+  --ink: #0d1f28;
+  --brass: #c9a14e;
+  --foam: #eaf6f4;
+  --sea: #0e3a4a;
+  --glass: rgba(13, 31, 40, 0.55);
+}
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #06141b;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#scene {
+  position: fixed;
+  inset: 0;
+}
+canvas {
+  display: block;
+}
+button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* ===== 計器盤(コンパス) ===== */
+#compassWrap {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 128px;
+  height: 128px;
+  z-index: 10;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.45));
+  pointer-events: none;
+}
+#compass {
+  width: 100%;
+  height: 100%;
+}
+#speedBox {
+  position: fixed;
+  top: 22px;
+  left: calc(50% + 80px);
+  z-index: 10;
+  color: var(--foam);
+  background: var(--glass);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(201, 161, 78, 0.5);
+  border-radius: 10px;
+  padding: 8px 14px;
+  min-width: 96px;
+  pointer-events: none;
+}
+#windBox {
+  position: fixed;
+  top: 22px;
+  right: calc(50% + 80px);
+  z-index: 10;
+  color: var(--foam);
+  background: var(--glass);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(201, 161, 78, 0.5);
+  border-radius: 10px;
+  padding: 8px 14px;
+  min-width: 96px;
+  text-align: right;
+  pointer-events: none;
+}
+.gaugeLabel {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--brass);
+  font-weight: 600;
+}
+.gaugeValue {
+  font-size: 23px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.gaugeUnit {
+  font-size: 11px;
+  opacity: 0.75;
+  margin-left: 2px;
+  font-weight: 400;
+}
+#pointOfSail {
+  position: fixed;
+  top: 148px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  color: var(--foam);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  background: var(--glass);
+  border: 1px solid rgba(201, 161, 78, 0.35);
+  border-radius: 99px;
+  padding: 4px 16px;
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#pointOfSail.luffing {
+  color: #ff9d7a;
+  border-color: rgba(255, 157, 122, 0.6);
+}
+#worldChip {
+  position: fixed;
+  top: 60px;
+  left: 14px;
+  z-index: 10;
+  color: rgba(234, 246, 244, 0.85);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  background: var(--glass);
+  border: 1px solid rgba(201, 161, 78, 0.3);
+  border-radius: 99px;
+  padding: 5px 13px;
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#muteBtn {
+  position: fixed;
+  top: 16px;
+  left: 14px;
+  z-index: 10;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--foam);
+  background: var(--glass);
+  border: 1px solid rgba(201, 161, 78, 0.5);
+  border-radius: 99px;
+  padding: 8px 13px;
+  backdrop-filter: blur(6px);
+  font-weight: 600;
+}
+#muteBtn.on {
+  color: var(--brass);
+}
+
+/* ===== 損傷・浸水 ===== */
+#statusBox {
+  position: fixed;
+  top: 98px;
+  left: 14px;
+  z-index: 10;
+  background: var(--glass);
+  border: 1px solid rgba(201, 161, 78, 0.4);
+  border-radius: 10px;
+  padding: 8px 11px;
+  backdrop-filter: blur(6px);
+  min-width: 130px;
+  pointer-events: none;
+}
+.sRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+.sRow span {
+  font-size: 10px;
+  color: var(--foam);
+  letter-spacing: 0.1em;
+  width: 28px;
+}
+.sBar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(234, 246, 244, 0.15);
+  overflow: hidden;
+}
+.sBar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #4aa3d8, #7ad0ff);
+  transition: width 0.25s;
+}
+.sBar i.dmg {
+  background: linear-gradient(90deg, #c9573a, #ff8866);
+}
+#pumpBtn {
+  position: fixed;
+  left: 14px;
+  bottom: 110px;
+  z-index: 10;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: #0d1f28;
+  font-weight: 700;
+  background: linear-gradient(180deg, #7ad0ff, #4aa3d8);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 99px;
+  padding: 14px 18px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4);
+}
+#pumpBtn:active {
+  filter: brightness(1.15);
+}
+
+/* ===== 斉射 ===== */
+#fireRow {
+  position: fixed;
+  left: 14px;
+  bottom: 190px;
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+}
+.fireBtn {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #1a0f08;
+  background: radial-gradient(circle at 35% 30%, #ffd98a, #c9a14e 60%, #8a6a2e);
+  border: 2px solid rgba(255, 235, 190, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 -3px 6px rgba(0, 0, 0, 0.25);
+}
+.fireBtn:active {
+  filter: brightness(1.2);
+}
+.fireBtn.cool {
+  background: radial-gradient(circle at 35% 30%, #5a6068, #3a4048 60%, #272c32);
+  color: rgba(234, 246, 244, 0.7);
+  border-color: rgba(160, 170, 180, 0.3);
+  font-variant-numeric: tabular-nums;
+}
+.fireBtn kbd {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  color: rgba(234, 246, 244, 0.55);
+  font-family: inherit;
+  border: 1px solid rgba(234, 246, 244, 0.25);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+/* ===== 敵船情報 ===== */
+#enemyBox {
+  position: fixed;
+  top: 184px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--glass);
+  border: 1px solid rgba(201, 90, 60, 0.5);
+  border-radius: 99px;
+  padding: 6px 15px;
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#enemyBox .eLabel {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: #ff9d7a;
+  font-weight: 700;
+}
+#enemyBox .eBar {
+  width: 74px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(234, 246, 244, 0.15);
+  overflow: hidden;
+}
+#enemyBox .eBar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #c9573a, #ff8866);
+  transition: width 0.25s;
+}
+#enemyBox #enemyDist {
+  font-size: 11px;
+  color: var(--foam);
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+}
+#enemyBox .eKills {
+  font-size: 11px;
+  color: var(--brass);
+  letter-spacing: 0.08em;
+}
+#enemyBox .eKills b {
+  font-size: 13px;
+}
+
+/* ===== 舵(ティラー) ===== */
+#tillerZone {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 18px;
+  width: min(46vw, 480px);
+  height: 66px;
+  z-index: 10;
+}
+#tillerTrack {
+  position: absolute;
+  inset: 0;
+  border-radius: 33px;
+  background: linear-gradient(180deg, rgba(13, 31, 40, 0.62), rgba(13, 31, 40, 0.45));
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(201, 161, 78, 0.45);
+}
+#tillerTrack::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  background: rgba(201, 161, 78, 0.55);
+  transform: translateX(-50%);
+  border-radius: 2px;
+}
+.tickL,
+.tickR {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: rgba(234, 246, 244, 0.55);
+  letter-spacing: 0.14em;
+}
+.tickL {
+  left: 18px;
+}
+.tickR {
+  right: 18px;
+}
+#tillerKnob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #e8cf94, #c9a14e 55%, #7d5f25);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), inset 0 -4px 8px rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #3a2c10;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+}
+#tillerLabel {
+  position: absolute;
+  top: -19px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--brass);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ===== 帆トリム ===== */
+#trimZone {
+  position: fixed;
+  right: 18px;
+  bottom: 110px;
+  width: 60px;
+  height: min(36vh, 260px);
+  z-index: 10;
+}
+#trimTrack {
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  background: linear-gradient(180deg, rgba(13, 31, 40, 0.62), rgba(13, 31, 40, 0.45));
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(201, 161, 78, 0.45);
+  overflow: hidden;
+}
+#trimFill {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(201, 161, 78, 0.85), rgba(201, 161, 78, 0.45));
+  height: 50%;
+  transition: height 0.06s linear;
+}
+#trimLabel {
+  position: absolute;
+  top: -19px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--brass);
+  font-weight: 600;
+  white-space: nowrap;
+}
+#trimValue {
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--foam);
+  font-variant-numeric: tabular-nums;
+}
+#autoTrim {
+  position: fixed;
+  right: 12px;
+  bottom: calc(110px + min(36vh, 260px) + 34px);
+  z-index: 10;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--foam);
+  background: var(--glass);
+  border: 1px solid rgba(201, 161, 78, 0.5);
+  border-radius: 99px;
+  padding: 8px 14px;
+  backdrop-filter: blur(6px);
+  font-weight: 600;
+}
+#autoTrim.on {
+  background: rgba(201, 161, 78, 0.85);
+  color: #1c1505;
+}
+
+/* ===== オープニング / 沈没 ===== */
+#intro,
+#gameover {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+  color: var(--foam);
+  padding: 24px;
+}
+#intro {
+  background: radial-gradient(ellipse at 50% 120%, rgba(14, 58, 74, 0.92), rgba(6, 20, 27, 0.96));
+}
+#gameover {
+  z-index: 60;
+  background: radial-gradient(ellipse at 50% 120%, rgba(20, 30, 44, 0.94), rgba(4, 8, 14, 0.97));
+}
+#intro h1,
+#gameover h1 {
+  font-size: clamp(38px, 6vw, 64px);
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  margin-left: 0.3em;
+}
+#intro h1 {
+  color: var(--foam);
+  text-shadow: 0 0 30px rgba(110, 190, 210, 0.35);
+}
+#gameover h1 {
+  color: #ff9d7a;
+  text-shadow: 0 0 30px rgba(255, 120, 90, 0.3);
+}
+#intro .sub,
+#gameover .sub {
+  font-size: 13px;
+  letter-spacing: 0.35em;
+  color: var(--brass);
+  margin-left: 0.35em;
+}
+#intro p,
+#gameover p {
+  font-size: 14px;
+  line-height: 2;
+  opacity: 0.85;
+  max-width: 36em;
+}
+.rule {
+  width: 54px;
+  height: 1px;
+  background: rgba(201, 161, 78, 0.6);
+}
+#startBtn,
+#retryBtn {
+  margin-top: 8px;
+  padding: 15px 52px;
+  border: 1px solid var(--brass);
+  border-radius: 99px;
+  background: rgba(201, 161, 78, 0.12);
+  color: var(--brass);
+  font-size: 16px;
+  letter-spacing: 0.3em;
+  margin-left: 0.3em;
+  font-weight: 700;
+}
+#startBtn:hover,
+#retryBtn:hover {
+  background: rgba(201, 161, 78, 0.28);
+}
+#shipSelect {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 640px;
+  width: 100%;
+}
+.shipCard {
+  flex: 1 1 160px;
+  max-width: 190px;
+  min-width: 140px;
+  background: rgba(13, 31, 40, 0.55);
+  border: 1px solid rgba(201, 161, 78, 0.3);
+  border-radius: 14px;
+  padding: 15px 11px;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.2s, background 0.2s, transform 0.15s;
+}
+.shipCard:hover {
+  border-color: rgba(201, 161, 78, 0.6);
+}
+.shipCard b {
+  font-size: 16px;
+  letter-spacing: 0.12em;
+  color: var(--foam);
+}
+.shipCard .sc1 {
+  font-size: 11px;
+  color: var(--brass);
+  letter-spacing: 0.06em;
+}
+.shipCard .sc2 {
+  font-size: 11px;
+  color: rgba(234, 246, 244, 0.6);
+  line-height: 1.6;
+}
+.shipCard.sel {
+  border-color: var(--brass);
+  background: rgba(201, 161, 78, 0.18);
+  transform: translateY(-3px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(201, 161, 78, 0.4);
+}
+.shipCard.sel b {
+  color: var(--brass);
+}
+#qualityRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: rgba(234, 246, 244, 0.7);
+  letter-spacing: 0.1em;
+}
+.qBtn {
+  font-size: 12px;
+  color: var(--foam);
+  background: rgba(13, 31, 40, 0.55);
+  border: 1px solid rgba(201, 161, 78, 0.3);
+  border-radius: 99px;
+  padding: 6px 16px;
+  letter-spacing: 0.1em;
+}
+.qBtn.on {
+  background: rgba(201, 161, 78, 0.85);
+  color: #1c1505;
+  border-color: var(--brass);
+}
+#statsChip {
+  font-size: 12px;
+  color: rgba(234, 246, 244, 0.65);
+  letter-spacing: 0.12em;
+}
+#statsChip b {
+  color: var(--brass);
+}
