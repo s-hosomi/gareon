@@ -17,6 +17,7 @@ mod rebuild;
 mod ships;
 mod sky;
 mod util;
+mod verify;
 mod waves;
 mod wildlife;
 mod wind;
@@ -102,7 +103,7 @@ fn main() {
         ),
     )
     /* ---- ゲーム本体(TS版 animate() の順) ---- */
-    .add_systems(Update, rebuild::rebuild_boat)
+    .add_systems(Update, (rebuild::rebuild_boat, verify::run_verify))
     .add_systems(
         Update,
         (
