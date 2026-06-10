@@ -1,7 +1,13 @@
-# Tauri + React + Typescript
+# 沖つ波 — PC版
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+React + TypeScript + Three.js + Tauri 2(Rust)実装のゲーム本体です。
 
-## Recommended IDE Setup
+```bash
+npm install
+npm run tauri dev    # ネイティブウィンドウで起動
+npm run dev          # ブラウザのみ → http://localhost:1420
+npm run tauri build  # 配布用 .app / .dmg
+```
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+ゲームの概要・操作方法はリポジトリ直下の [README](../README.md)、
+アーキテクチャと開発上の注意は [CLAUDE.md](../CLAUDE.md) を参照してください。
