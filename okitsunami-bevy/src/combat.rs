@@ -8,12 +8,18 @@
 
 use crate::core::*;
 use crate::physics::sail_efficiency;
+use crate::ships::common::{
+    extrude_hull, line_segments_mesh, line_transform, poly_sail_mesh, quad_curve, square_sail_mesh,
+};
+use crate::ships::textures::{make_plank_texture, make_sail_texture};
 use crate::ships::{GunDef, GunMode};
 use crate::util::*;
 use crate::waves::{sea_height, WaveState};
 use crate::wind::Wind;
+use bevy::math::Affine2;
+use bevy::pbr::NotShadowCaster;
 use bevy::prelude::*;
-use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+use std::f32::consts::{FRAC_PI_2, PI};
 
 /* --- 砲弾プール + 敵船の生成 --- */
 
@@ -21,6 +27,7 @@ pub fn spawn_combat(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     common: Res<CommonAssets>,
     ship: Res<PlayerShip>,
     mut enemy: ResMut<Enemy>,
@@ -43,30 +50,132 @@ pub fn spawn_combat(
     }
 
     // 敵船(黒帆の海賊狩り)
-    make_warship(&mut commands, &mut meshes, &mut materials);
+    make_warship(&mut commands, &mut meshes, &mut materials, &mut images);
     *enemy = Enemy::default();
     respawn_enemy(&mut enemy, &ship);
 }
 
-/// 敵船モデル(TS版 makeWarship の移植)。暗色船体+黒帆+赤旗
+/// 子パーツを1つスポーンする小ヘルパー(ガレオンの part と同形)
+fn wpart(
+    commands: &mut Commands,
+    parent: Entity,
+    mesh: Handle<Mesh>,
+    mat: Handle<StandardMaterial>,
+    tf: Transform,
+) -> Entity {
+    commands
+        .spawn((Mesh3d(mesh), MeshMaterial3d(mat), tf, ChildOf(parent)))
+        .id()
+}
+
+/// 2点間を結ぶ細い円柱(マスト・索具用)。共有単位円柱+line_transform
+fn wline_cyl(
+    commands: &mut Commands,
+    parent: Entity,
+    cyl: &Handle<Mesh>,
+    a: Vec3,
+    b: Vec3,
+    r: f32,
+    mat: &Handle<StandardMaterial>,
+) -> Entity {
+    wpart(commands, parent, cyl.clone(), mat.clone(), line_transform(a, b, r))
+}
+
+/// THREE.TorusGeometry 相当のメッシュ(BevyのTorusはXZ平面=Y軸まわり)
+fn wtorus_mesh(major: f32, minor: f32, minor_res: usize, major_res: usize) -> Mesh {
+    Torus { minor_radius: minor, major_radius: major }
+        .mesh()
+        .minor_resolution(minor_res)
+        .major_resolution(major_res)
+        .build()
+}
+
+/// 敵の私掠船(パイレーツハンター)のマスト定義(下檣+トップマストの二段継ぎ)
+struct WarMast {
+    z: f32,
+    base: f32,
+    lower: f32,
+    r_low: f32,
+    top: f32,
+    top_at: f32,
+    top_y: f32,
+    chan_x: f32,
+    chan_y: f32,
+}
+
+/// 敵の私掠船の横帆1枚分の定義
+struct WarSail {
+    w: f32,
+    h: f32,
+    y_top: f32,
+    bulge: f32,
+}
+
+/// 敵船モデル:黒い私掠船(パイレーツハンター)。
+/// 押し出し船体(全長約17m・全幅約6.4m=当たり判定 halfL8.5/halfW3.2 と整合)
+/// +黒い横帆3檣+赤帯ウェール+琥珀色に灯る船尾窓+片舷4門(along -4.5..+4.5, y2.6 と整合)
 fn make_warship(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
 ) -> Entity {
+    /* --- マテリアル群 --- */
+    // 暗色の木肌(板張りテクスチャに黒っぽい base_color を乗せる)
+    let plank_img = images.add(make_plank_texture(false));
     let hull_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb_u8(0x2e, 0x26, 0x20),
+        base_color: Color::srgb_u8(0x40, 0x34, 0x2a),
+        base_color_texture: Some(plank_img),
         perceptual_roughness: 0.85,
+        uv_transform: Affine2::from_scale(Vec2::new(0.16, 0.45)),
         ..default()
     });
+    // 甲板(暗めの灰褐色の板張り)
+    let deck_img = images.add(make_plank_texture(true));
+    let deck_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0x55, 0x49, 0x3c),
+        base_color_texture: Some(deck_img),
+        perceptual_roughness: 0.9,
+        uv_transform: Affine2::from_scale(Vec2::new(0.5, 0.5)),
+        ..default()
+    });
+    // 赤帯(ウェール・船尾飾り)
     let trim_mat = materials.add(StandardMaterial {
         base_color: Color::srgb_u8(0x6e, 0x1f, 0x1a),
         perceptual_roughness: 0.8,
         ..default()
     });
+    // ほぼ黒の部材(ブルワーク・ウェール・砲門枠)
+    let black_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0x14, 0x10, 0x0c),
+        perceptual_roughness: 0.85,
+        ..default()
+    });
+    // マスト・ヤード(濃い焦げ茶)
+    let mast_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0x33, 0x24, 0x16),
+        perceptual_roughness: 0.8,
+        ..default()
+    });
+    // 索具
+    let rope_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0x1a, 0x14, 0x0e),
+        perceptual_roughness: 1.0,
+        ..default()
+    });
+    // 鉄(砲身・錨)
+    let iron_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0x16, 0x16, 0x1a),
+        perceptual_roughness: 0.5,
+        metallic: 0.6,
+        ..default()
+    });
+    // 黒帆(帆布テクスチャに暗灰を乗せて縫い目だけ残す)
+    let sail_img = images.add(make_sail_texture());
     let sail_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb_u8(0x2b, 0x2d, 0x31),
-        perceptual_roughness: 0.9,
+        base_color: Color::srgb_u8(0x3a, 0x3d, 0x44),
+        base_color_texture: Some(sail_img),
+        perceptual_roughness: 0.95,
         double_sided: true,
         cull_mode: None,
         ..default()
@@ -79,72 +188,426 @@ fn make_warship(
         cull_mode: None,
         ..default()
     });
+    // 船尾窓(琥珀色。BoatLamp 経由で夜に emissive が上がる)
+    let win_base_color = Color::srgb_u8(0xff, 0xc4, 0x6a);
+    let win_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0xff, 0xd2, 0x7a),
+        emissive: win_base_color.to_linear() * 0.25,
+        ..default()
+    });
+
+    // 共有メッシュ:索具・マスト用の単位円柱
+    let unit_cyl = meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(5));
 
     let root = commands
         .spawn((Transform::IDENTITY, Visibility::default(), EnemyRoot))
         .id();
-    commands.entity(root).with_children(|p| {
-        // 船体(中央+船首の楔+船尾楼)
-        p.spawn((
-            Mesh3d(meshes.add(Cuboid::new(4.6, 3.0, 15.0))),
-            MeshMaterial3d(hull_mat.clone()),
-            Transform::from_xyz(0.0, 1.2, 0.0),
-        ));
-        p.spawn((
-            Mesh3d(meshes.add(Cuboid::new(4.7, 0.5, 15.0))),
-            MeshMaterial3d(trim_mat.clone()),
-            Transform::from_xyz(0.0, 2.45, 0.0),
-        ));
-        // 船首の楔(4角錐を横倒し・45°回し・潰して菱形断面に)
-        p.spawn((
-            Mesh3d(meshes.add(Cone::new(2.2, 4.5).mesh().resolution(4).build())),
-            MeshMaterial3d(hull_mat.clone()),
+
+    /* --- 船体:ガレオン型輪郭を全長17m・全幅6.4mへスケール --- */
+    // (法線が外向きになるよう左舷側から周回。bow z=-8.6, transom z=+7.0)
+    let mut outline: Vec<Vec2> = vec![Vec2::new(0.0, -8.6)];
+    outline.extend(quad_curve(Vec2::new(0.0, -8.6), Vec2::new(-2.55, -4.8), Vec2::new(-2.5, 0.0), 6));
+    outline.extend(quad_curve(Vec2::new(-2.5, 0.0), Vec2::new(-2.45, 4.2), Vec2::new(-1.9, 7.0), 6));
+    outline.push(Vec2::new(1.9, 7.0));
+    outline.extend(quad_curve(Vec2::new(1.9, 7.0), Vec2::new(2.45, 4.2), Vec2::new(2.5, 0.0), 6));
+    outline.extend(quad_curve(Vec2::new(2.5, 0.0), Vec2::new(2.55, -4.8), Vec2::new(0.0, -8.6), 6));
+    outline.pop(); // 終点=始点の重複を除く
+
+    // 乾舷高め(主甲板 y≈3.2、砲列は y2.6 で舷側から突き出る)。喫水を深めに取る
+    let hull_mesh = meshes.add(extrude_hull(&outline, 3.8, 0.9, 0.55));
+    wpart(commands, root, hull_mesh, hull_mat.clone(), Transform::from_xyz(0.0, 3.2 - 3.8, 0.0));
+
+    // 甲板(板張り)
+    let deck_mesh = meshes.add(extrude_hull(&outline, 0.12, 0.0, 0.0));
+    wpart(
+        commands,
+        root,
+        deck_mesh,
+        deck_mat.clone(),
+        Transform {
+            translation: Vec3::new(0.0, 3.26 - 0.12, 0.0),
+            scale: Vec3::new(0.9, 1.0, 0.94),
+            ..default()
+        },
+    );
+
+    // ブルワーク(舷側の壁)とウェール(赤帯1本+黒帯3本)
+    let bulwark_mesh = meshes.add(wtorus_mesh(1.0, 0.09, 6, 48));
+    wpart(
+        commands,
+        root,
+        bulwark_mesh,
+        black_mat.clone(),
+        Transform {
+            translation: Vec3::new(0.0, 3.6, -0.8),
+            scale: Vec3::new(2.4, 1.0, 7.85),
+            ..default()
+        },
+    );
+    let strakes: [(f32, f32, &Handle<StandardMaterial>); 4] = [
+        (2.95, 0.07, &black_mat),
+        (2.05, 0.09, &trim_mat), // 赤帯
+        (1.2, 0.07, &black_mat),
+        (0.5, 0.07, &black_mat),
+    ];
+    for (y, r, mt) in strakes {
+        let stripe = meshes.add(wtorus_mesh(1.0, r, 5, 48));
+        wpart(
+            commands,
+            root,
+            stripe,
+            mt.clone(),
             Transform {
-                translation: Vec3::new(0.0, 1.3, -9.5),
-                rotation: Quat::from_euler(EulerRot::XYZ, -FRAC_PI_2, FRAC_PI_4, 0.0),
-                scale: Vec3::new(1.05, 1.0, 0.62),
+                translation: Vec3::new(0.0, y, -0.8),
+                scale: Vec3::new(3.05, 1.0, 8.05),
+                ..default()
             },
+        );
+    }
+
+    /* --- 船首楼と船尾楼 --- */
+    let fc = meshes.add(Cuboid::new(3.2, 0.9, 2.6));
+    wpart(commands, root, fc, hull_mat.clone(), Transform::from_xyz(0.0, 3.55, -6.6));
+    let fc_deck = meshes.add(Cuboid::new(3.3, 0.12, 2.7));
+    wpart(commands, root, fc_deck, deck_mat.clone(), Transform::from_xyz(0.0, 4.06, -6.6));
+
+    let qd = meshes.add(Cuboid::new(4.4, 1.3, 4.2));
+    wpart(commands, root, qd, hull_mat.clone(), Transform::from_xyz(0.0, 3.85, 5.3));
+    let qd_deck = meshes.add(Cuboid::new(4.5, 0.12, 4.3));
+    wpart(commands, root, qd_deck, deck_mat.clone(), Transform::from_xyz(0.0, 4.56, 5.3));
+
+    // 手すり(船尾楼の前縁+船尾のタフレール)
+    for (ry, rz, rw) in [(5.06_f32, 3.25_f32, 4.4_f32), (5.06, 7.35, 4.0)] {
+        let rail = meshes.add(Cuboid::new(rw, 0.06, 0.09));
+        wpart(commands, root, rail, mast_mat.clone(), Transform::from_xyz(0.0, ry, rz));
+        for i in 0..5 {
+            let px = -rw / 2.0 + 0.2 + (i as f32 * (rw - 0.4)) / 4.0;
+            wline_cyl(
+                commands,
+                root,
+                &unit_cyl,
+                Vec3::new(px, ry - 0.5, rz),
+                Vec3::new(px, ry, rz),
+                0.025,
+                &mast_mat,
+            );
+        }
+    }
+
+    /* --- 船尾ギャラリー(赤帯+琥珀色に灯る窓列) --- */
+    let gallery = meshes.add(Cuboid::new(4.0, 2.0, 0.5));
+    wpart(commands, root, gallery, black_mat.clone(), Transform::from_xyz(0.0, 3.5, 7.45));
+    for gy in [4.5_f32, 2.55] {
+        let gt = meshes.add(Cuboid::new(4.2, 0.13, 0.6));
+        wpart(commands, root, gt, trim_mat.clone(), Transform::from_xyz(0.0, gy, 7.45));
+    }
+    // 窓列5枚(BoatLamp 付き → 夜間点灯システムが emissive を駆動)
+    let win_mesh = meshes.add(Rectangle::new(0.5, 0.62));
+    for wx in [-1.4_f32, -0.7, 0.0, 0.7, 1.4] {
+        commands.spawn((
+            Mesh3d(win_mesh.clone()),
+            MeshMaterial3d(win_mat.clone()),
+            Transform::from_xyz(wx, 3.5, 7.73),
+            BoatLamp {
+                mat: win_mat.clone(),
+                color: win_base_color,
+            },
+            ChildOf(root),
         ));
-        // 船尾楼
-        p.spawn((
-            Mesh3d(meshes.add(Cuboid::new(4.0, 1.6, 4.2))),
-            MeshMaterial3d(hull_mat.clone()),
-            Transform::from_xyz(0.0, 3.4, 5.2),
+    }
+    // 船尾灯2基(同じく夜に灯る)
+    let lamp_sphere = meshes.add(Sphere::new(0.18).mesh().uv(8, 6));
+    let lamp_base_color = Color::srgb_u8(0xff, 0x9a, 0x33);
+    let lamp_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0xff, 0xd2, 0x7a),
+        emissive: lamp_base_color.to_linear() * 0.25,
+        ..default()
+    });
+    for lx in [-1.5_f32, 1.5] {
+        wline_cyl(
+            commands,
+            root,
+            &unit_cyl,
+            Vec3::new(lx, 4.6, 7.2),
+            Vec3::new(lx, 5.2, 7.2),
+            0.04,
+            &iron_mat,
+        );
+        commands.spawn((
+            Mesh3d(lamp_sphere.clone()),
+            MeshMaterial3d(lamp_mat.clone()),
+            Transform::from_xyz(lx, 5.35, 7.2),
+            BoatLamp {
+                mat: lamp_mat.clone(),
+                color: lamp_base_color,
+            },
+            ChildOf(root),
         ));
-        // マストと黒帆
-        for (mz, h, w) in [(-4.8f32, 12.0f32, 5.2f32), (0.2, 14.5, 6.2), (5.0, 10.5, 4.4)] {
-            p.spawn((
-                Mesh3d(
-                    meshes.add(
-                        ConicalFrustum {
-                            radius_top: 0.16,
-                            radius_bottom: 0.22,
-                            height: h,
-                        }
-                        .mesh()
-                        .resolution(6)
-                        .build(),
-                    ),
-                ),
-                MeshMaterial3d(hull_mat.clone()),
-                Transform::from_xyz(0.0, h / 2.0 + 2.2, mz),
-            ));
-            for (sy, sw) in [(h * 0.42, w), (h * 0.72, w * 0.74)] {
-                p.spawn((
-                    Mesh3d(meshes.add(Rectangle::new(sw, h * 0.26))),
-                    MeshMaterial3d(sail_mat.clone()),
-                    Transform::from_xyz(0.0, sy + 2.2, mz - 0.25),
-                ));
+    }
+    // ランタン(夜間点灯システムが intensity を駆動)
+    commands.spawn((
+        PointLight {
+            color: Color::srgb_u8(0xff, 0xa5, 0x4a),
+            intensity: 0.0,
+            range: 24.0,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(0.0, 5.4, 6.8),
+        LanternLight,
+        ChildOf(root),
+    ));
+
+    /* --- 船首:バウスプリット+ボブステー --- */
+    wline_cyl(commands, root, &unit_cyl, Vec3::new(0.0, 3.6, -7.8), Vec3::new(0.0, 5.2, -13.2), 0.1, &mast_mat);
+    wline_cyl(commands, root, &unit_cyl, Vec3::new(0.0, 5.2, -13.2), Vec3::new(0.0, 0.8, -8.4), 0.03, &rope_mat);
+    // ガモニング(縛り)
+    let wrap_mesh = meshes.add(wtorus_mesh(0.16, 0.035, 5, 10));
+    wpart(
+        commands,
+        root,
+        wrap_mesh,
+        rope_mat.clone(),
+        Transform {
+            translation: Vec3::new(0.0, 3.75, -8.3),
+            rotation: Quat::from_rotation_z(FRAC_PI_2),
+            ..default()
+        },
+    );
+
+    /* --- マスト3本(下檣+トップマストの二段継ぎ) --- */
+    let mut masts = [
+        WarMast { z: -4.8, base: 3.2, lower: 8.2, r_low: 0.18, top: 6.0, top_at: 7.2, top_y: 0.0, chan_x: 2.7, chan_y: 3.3 }, // フォア
+        WarMast { z: 0.2, base: 3.2, lower: 9.2, r_low: 0.2, top: 6.0, top_at: 8.2, top_y: 0.0, chan_x: 2.7, chan_y: 3.3 }, // メイン
+        WarMast { z: 5.2, base: 4.5, lower: 6.2, r_low: 0.15, top: 4.2, top_at: 5.4, top_y: 0.0, chan_x: 2.25, chan_y: 4.55 }, // ミズン
+    ];
+    for m in masts.iter_mut() {
+        let lower_mesh = meshes.add(ConicalFrustum {
+            radius_top: m.r_low * 0.8,
+            radius_bottom: m.r_low,
+            height: m.lower,
+        }.mesh().resolution(8));
+        wpart(commands, root, lower_mesh, mast_mat.clone(), Transform::from_xyz(0.0, m.base + m.lower / 2.0, m.z));
+        let top_mesh = meshes.add(ConicalFrustum {
+            radius_top: 0.07,
+            radius_bottom: 0.1,
+            height: m.top,
+        }.mesh().resolution(7));
+        // 継ぎ目を少しずらす
+        wpart(commands, root, top_mesh, mast_mat.clone(), Transform::from_xyz(0.09, m.base + m.top_at + m.top / 2.0, m.z));
+        m.top_y = m.base + m.top_at + m.top;
+        let cap = meshes.add(Cuboid::new(0.34, 0.22, 0.26));
+        wpart(commands, root, cap, black_mat.clone(), Transform::from_xyz(0.05, m.base + m.top_at + 0.4, m.z));
+        // トップ(見張り用の踊り場)
+        let platform = meshes.add(ConicalFrustum {
+            radius_top: 0.52,
+            radius_bottom: 0.4,
+            height: 0.12,
+        }.mesh().resolution(9));
+        wpart(commands, root, platform, black_mat.clone(), Transform::from_xyz(0.0, m.base + m.top_at - 0.2, m.z));
+    }
+
+    /* --- 黒い横帆(ヤード+リフトのロープ付き、3檣×2段) --- */
+    let rigs: [(f32, [WarSail; 2]); 3] = [
+        (-4.8, [
+            WarSail { w: 5.6, h: 3.4, y_top: 9.4, bulge: 0.8 },
+            WarSail { w: 4.2, h: 2.6, y_top: 13.2, bulge: 0.55 },
+        ]),
+        (0.2, [
+            WarSail { w: 6.4, h: 3.8, y_top: 10.2, bulge: 0.95 },
+            WarSail { w: 4.8, h: 2.8, y_top: 14.4, bulge: 0.6 },
+        ]),
+        (5.2, [
+            WarSail { w: 4.2, h: 2.4, y_top: 8.8, bulge: 0.6 },
+            WarSail { w: 3.2, h: 1.8, y_top: 11.6, bulge: 0.45 },
+        ]),
+    ];
+    for (mz, defs) in &rigs {
+        for d in defs {
+            // ヤード(帆桁)
+            let yard = meshes.add(Cylinder::new(0.06, d.w + 0.5).mesh().resolution(6));
+            wpart(
+                commands,
+                root,
+                yard,
+                mast_mat.clone(),
+                Transform {
+                    translation: Vec3::new(0.0, d.y_top, *mz),
+                    rotation: Quat::from_rotation_z(FRAC_PI_2),
+                    ..default()
+                },
+            );
+            // 黒帆(膨らみあり)
+            let sail = meshes.add(square_sail_mesh(d.w, d.h, d.bulge));
+            wpart(commands, root, sail, sail_mat.clone(), Transform::from_xyz(0.0, d.y_top - d.h / 2.0 - 0.1, mz - 0.14));
+            // リフト(ヤード端からマスト上方へ)
+            wline_cyl(commands, root, &unit_cyl, Vec3::new(-d.w / 2.0, d.y_top, *mz), Vec3::new(0.0, d.y_top + 1.8, *mz), 0.016, &rope_mat);
+            wline_cyl(commands, root, &unit_cyl, Vec3::new(d.w / 2.0, d.y_top, *mz), Vec3::new(0.0, d.y_top + 1.8, *mz), 0.016, &rope_mat);
+        }
+    }
+
+    /* --- ジブ(船首の黒い三角帆×2) --- */
+    let jib_defs = [
+        [Vec3::new(0.0, 13.4, -5.4), Vec3::new(0.0, 5.2, -12.8), Vec3::new(0.0, 3.6, -7.6)],
+        [Vec3::new(0.0, 11.0, -5.2), Vec3::new(0.0, 4.8, -10.4), Vec3::new(0.0, 3.4, -7.2)],
+    ];
+    for v in jib_defs {
+        let jg = meshes.add(poly_sail_mesh(&v, &[[0, 1, 2]]));
+        wpart(commands, root, jg, sail_mat.clone(), Transform::default());
+    }
+
+    /* --- 索具:チャネル+シュラウド+ラットライン --- */
+    let mut line_pts: Vec<Vec3> = Vec::new();
+    let channel_mesh = meshes.add(Cuboid::new(0.5, 0.07, 1.4));
+    for m in &masts {
+        for side in [-1.0_f32, 1.0] {
+            wpart(commands, root, channel_mesh.clone(), black_mat.clone(), Transform::from_xyz(side * m.chan_x, m.chan_y, m.z));
+        }
+        let top_y = m.base + m.top_at - 0.3;
+        for side in [-1.0_f32, 1.0] {
+            let mut anchors: Vec<Vec3> = Vec::new();
+            let mut tops: Vec<Vec3> = Vec::new();
+            for dz in [-0.5_f32, 0.5] {
+                anchors.push(Vec3::new(side * (m.chan_x + 0.1), m.chan_y + 0.04, m.z + dz));
+                tops.push(Vec3::new(side * 0.14, top_y, m.z + dz * 0.12));
+            }
+            // シュラウド本体(細い円柱で立体感)
+            for i in 0..2 {
+                wline_cyl(commands, root, &unit_cyl, anchors[i], tops[i], 0.022, &rope_mat);
+            }
+            // ラットライン(横桟)はラインで
+            let mut fr = 0.07_f32;
+            while fr < 0.7 {
+                let a = anchors[0].lerp(tops[0], fr);
+                let b = anchors[1].lerp(tops[1], fr);
+                line_pts.push(a);
+                line_pts.push(b);
+                fr += 0.08;
             }
         }
-        // 赤い旗(風になびく向きに毎フレーム回す)
-        p.spawn((
-            Mesh3d(meshes.add(Rectangle::new(1.6, 0.9))),
-            MeshMaterial3d(flag_mat),
-            Transform::from_xyz(0.8, 17.5, 0.2),
-            EnemyFlag,
-        ));
+    }
+    let rat_mesh = meshes.add(line_segments_mesh(&line_pts));
+    let rat_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0x12, 0x0d, 0x0a),
+        unlit: true,
+        ..default()
     });
+    commands.spawn((
+        Mesh3d(rat_mesh),
+        MeshMaterial3d(rat_mat),
+        Transform::default(),
+        NotShadowCaster,
+        ChildOf(root),
+    ));
+
+    // ステー(マスト間・船首)
+    wline_cyl(commands, root, &unit_cyl, Vec3::new(0.0, masts[0].top_y, -4.8), Vec3::new(0.0, 5.2, -13.1), 0.028, &rope_mat);
+    wline_cyl(commands, root, &unit_cyl, Vec3::new(0.0, masts[1].top_y, 0.2), Vec3::new(0.0, masts[0].top_y - 0.8, -4.8), 0.028, &rope_mat);
+    wline_cyl(commands, root, &unit_cyl, Vec3::new(0.0, masts[2].top_y, 5.2), Vec3::new(0.0, masts[1].top_y - 2.2, 0.2), 0.028, &rope_mat);
+
+    /* --- 砲列(片舷4門。敵の砲撃位置 along -4.5..+4.5 / y2.6 と整合) --- */
+    let port_mesh = meshes.add(Cuboid::new(0.06, 0.6, 0.6));
+    let barrel_mesh = meshes.add(ConicalFrustum {
+        radius_top: 0.13,
+        radius_bottom: 0.17,
+        height: 1.7,
+    }.mesh().resolution(7));
+    let muzzle_mesh = meshes.add(wtorus_mesh(0.14, 0.03, 5, 8));
+    for side in [-1.0_f32, 1.0] {
+        for cz in [-4.5_f32, -1.5, 1.5, 4.5] {
+            let hx = 2.85 - 0.008 * cz * cz;
+            // 砲門の枠板
+            wpart(commands, root, port_mesh.clone(), black_mat.clone(), Transform::from_xyz(side * (hx + 0.1), 2.6, cz));
+            // 黒い砲身(細い方が舷外へ向く)
+            wpart(
+                commands,
+                root,
+                barrel_mesh.clone(),
+                iron_mat.clone(),
+                Transform {
+                    translation: Vec3::new(side * hx, 2.6, cz),
+                    rotation: Quat::from_rotation_z(-side * FRAC_PI_2),
+                    ..default()
+                },
+            );
+            wpart(
+                commands,
+                root,
+                muzzle_mesh.clone(),
+                iron_mat.clone(),
+                Transform {
+                    translation: Vec3::new(side * (hx + 0.8), 2.6, cz),
+                    rotation: Quat::from_rotation_z(FRAC_PI_2),
+                    ..default()
+                },
+            );
+        }
+    }
+
+    /* --- 甲板の小物:操舵輪・ハッチ・樽・錨・舵 --- */
+    // 操舵輪(船尾楼)
+    let wheel = commands
+        .spawn((Transform::from_xyz(0.0, 5.0, 4.1), Visibility::default(), ChildOf(root)))
+        .id();
+    let rim_mesh = meshes.add(wtorus_mesh(0.45, 0.04, 6, 14));
+    wpart(commands, wheel, rim_mesh, mast_mat.clone(), Transform::from_rotation(Quat::from_rotation_x(FRAC_PI_2)));
+    let spoke_mesh = meshes.add(Cylinder::new(0.025, 1.2).mesh().resolution(5));
+    for a in [0.0_f32, PI / 3.0, 2.0 * PI / 3.0] {
+        wpart(commands, wheel, spoke_mesh.clone(), mast_mat.clone(), Transform::from_rotation(Quat::from_rotation_z(a)));
+    }
+    let pedestal = meshes.add(Cuboid::new(0.18, 0.6, 0.3));
+    wpart(commands, root, pedestal, black_mat.clone(), Transform::from_xyz(0.0, 4.7, 4.25));
+
+    // ハッチ(主甲板)
+    let hatch = meshes.add(Cuboid::new(1.5, 0.16, 2.0));
+    wpart(commands, root, hatch, black_mat.clone(), Transform::from_xyz(0.0, 3.32, -1.6));
+
+    // 樽2つ
+    let barrel_body = meshes.add(ConicalFrustum {
+        radius_top: 0.28,
+        radius_bottom: 0.24,
+        height: 0.58,
+    }.mesh().resolution(9));
+    for (bx, bz) in [(1.35_f32, 0.7_f32), (-1.4, -3.2)] {
+        wpart(commands, root, barrel_body.clone(), mast_mat.clone(), Transform::from_xyz(bx, 3.6, bz));
+    }
+
+    // 錨(両舷の船首)
+    let stock_mesh = meshes.add(Cuboid::new(0.7, 0.07, 0.07));
+    for side in [-1.0_f32, 1.0] {
+        let anc = commands
+            .spawn((
+                Transform {
+                    translation: Vec3::new(side * 2.8, 3.0, -6.0),
+                    rotation: Quat::from_rotation_z(side * 0.15),
+                    ..default()
+                },
+                Visibility::default(),
+                ChildOf(root),
+            ))
+            .id();
+        wline_cyl(commands, anc, &unit_cyl, Vec3::ZERO, Vec3::new(0.0, -1.2, 0.0), 0.05, &iron_mat); // シャンク
+        wpart(commands, anc, stock_mesh.clone(), iron_mat.clone(), Transform::from_xyz(0.0, -0.12, 0.0));
+        wline_cyl(commands, anc, &unit_cyl, Vec3::new(0.0, -1.2, 0.0), Vec3::new(0.4, -0.75, 0.0), 0.045, &iron_mat); // 腕
+        wline_cyl(commands, anc, &unit_cyl, Vec3::new(0.0, -1.2, 0.0), Vec3::new(-0.4, -0.75, 0.0), 0.045, &iron_mat);
+    }
+
+    // 舵
+    let rudder = meshes.add(Cuboid::new(0.14, 1.8, 0.8));
+    wpart(commands, root, rudder, black_mat.clone(), Transform::from_xyz(0.0, 0.5, 7.7));
+
+    /* --- 赤い大旗(メインマスト頂。update_enemy が rotation.y を毎フレーム書く) --- */
+    wline_cyl(commands, root, &unit_cyl, Vec3::new(0.09, masts[1].top_y, 0.2), Vec3::new(0.09, masts[1].top_y + 1.5, 0.2), 0.035, &mast_mat);
+    // ポール側を原点にして +X に伸ばす(回転はワールド向きで上書きされるため translation のみで構成)
+    let flag_mesh = meshes.add(Mesh::from(Rectangle::new(2.2, 1.3)).translated_by(Vec3::new(1.1, 0.0, 0.0)));
+    commands.spawn((
+        Mesh3d(flag_mesh),
+        MeshMaterial3d(flag_mat),
+        Transform::from_xyz(0.0, masts[1].top_y + 0.9, 0.2),
+        EnemyFlag,
+        ChildOf(root),
+    ));
+
     root
 }
 

@@ -28,3 +28,11 @@ opt-level = 3
 
 [profile.release]
 lto = "thin"
+
+# swash 0.2.2〜0.2.8 の HintingCache バグ修正(上流未修正のためベンダリング)。
+# LRUスロット再利用時に entry.size/coords を更新しないため、9種類以上のフォントサイズを
+# 使うと「古いサイズのキーに新サイズのヒンティングインスタンス」が残り、CJKグリフが
+# 誤ったサイズでラスタライズされてHUD文字が重なって崩れる。
+# 修正箇所: src/scale/hinting_cache.rs(BUGFIX コメント参照)
+[patch.crates-io]
+swash = { path = "vendor/swash-0.2.8-patched" }

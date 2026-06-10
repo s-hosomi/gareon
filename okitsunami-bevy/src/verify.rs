@@ -14,6 +14,7 @@ pub fn run_verify(
     mut world_state: ResMut<WorldState>,
     mut ship: ResMut<PlayerShip>,
     mut rebuild: ResMut<RebuildRequest>,
+    mut enemy: ResMut<crate::core::Enemy>,
     mut commands: Commands,
     mut exit: EventWriter<AppExit>,
 ) {
@@ -76,7 +77,22 @@ pub fn run_verify(
                 .observe(save_to_disk("/tmp/okb-fishing.png"));
             vm.shots_taken += 1;
         }
-        720 => {
+        680 => {
+            // 敵船を正面55mに引き寄せて撮影準備(グラフィック確認用)
+            let fwd_x = ship.heading.sin();
+            let fwd_z = ship.heading.cos();
+            enemy.x = ship.x + fwd_x * 55.0;
+            enemy.z = ship.z + fwd_z * 55.0;
+            enemy.heading = ship.heading + 0.9; // 斜め向きでディテールが見える
+            enemy.speed = 0.0;
+        }
+        740 => {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("/tmp/okb-enemy.png"));
+            vm.shots_taken += 1;
+        }
+        790 => {
             info!("verify: スクリーンショット{}枚保存、終了します", vm.shots_taken);
             exit.write(AppExit::Success);
         }
