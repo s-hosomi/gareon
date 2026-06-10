@@ -140,7 +140,6 @@ pub fn keyboard_input(
     audio: Option<Res<AudioCtl>>,
     ui_pump: Res<crate::hud::UiPumpHeld>,
     mut key_accum: Local<f32>,
-    mut prev_pump_key: Local<bool>,
 ) {
     // keydownイベント相当(連打防止のため just_pressed)
     if keys.just_pressed(KeyCode::KeyQ) {
@@ -185,7 +184,5 @@ pub fn keyboard_input(
         ship.auto_trim = false;
     }
     // 排水:TS版 processKeys と同じく「UIボタン押下 || Pキー」を書く
-    let pump_key = keys.pressed(KeyCode::KeyP);
-    ship.pumping = pump_key || ui_pump.0;
-    *prev_pump_key = pump_key;
+    ship.pumping = keys.pressed(KeyCode::KeyP) || ui_pump.0;
 }

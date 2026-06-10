@@ -25,7 +25,7 @@ pub const SEA_SIZE: f32 = 720.0;
 pub const SEA_SEG: u32 = 240;
 
 pub const OCEAN_SHADER_HANDLE: Handle<Shader> =
-    Handle::weak_from_u128(0x6f6b_6974_7375_6e61_6d69_0001_0000_0001);
+    bevy::asset::weak_handle!("3f8a9c21-54d6-4e07-9b1a-86c20ce4a001");
 
 /// WGSL側の `struct OceanUniforms` と同レイアウト(std140)
 #[derive(ShaderType, Clone, Copy)]

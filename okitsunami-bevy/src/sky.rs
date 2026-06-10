@@ -26,7 +26,7 @@ use bevy::render::render_resource::{
 use bevy::render::view::NoFrustumCulling;
 
 pub const SKY_SHADER_HANDLE: Handle<Shader> =
-    Handle::weak_from_u128(0x6f6b_6974_7375_6e61_6d69_0002_0000_0001);
+    bevy::asset::weak_handle!("3f8a9c21-54d6-4e07-9b1a-86c20ce4a002");
 
 /// WGSL側 `struct SkyUniforms` と同レイアウト
 #[derive(ShaderType, Clone, Copy)]

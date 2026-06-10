@@ -302,7 +302,7 @@ pub fn spawn_hud(
 
             /* ===== 時刻・天候チップ(#worldChip: top 60, left 14) ===== */
             root.spawn((
-                Text::new(""),
+                Text::new("00:00 ・ 快晴"),
                 font(11.0),
                 TextColor(rgba(234, 246, 244, 0.85)),
                 Node {
@@ -533,7 +533,7 @@ pub fn spawn_hud(
                         ));
                     });
                     eb.spawn((
-                        Text::new(""),
+                        Text::new("---m"),
                         font(11.0),
                         TextColor(FOAM),
                         Node {
@@ -804,10 +804,16 @@ pub fn spawn_hud(
         });
 }
 
-pub fn despawn_hud(mut commands: Commands, query: Query<Entity, With<HudRoot>>) {
+pub fn despawn_hud(
+    mut commands: Commands,
+    query: Query<Entity, With<HudRoot>>,
+    mut ui_pump: ResMut<UiPumpHeld>,
+) {
     for e in &query {
         commands.entity(e).despawn();
     }
+    // 排水ボタンを押したまま沈没した場合の残留フラグを掃除
+    ui_pump.0 = false;
 }
 
 /* =========================================================
