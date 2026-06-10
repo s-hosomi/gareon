@@ -79,3 +79,7 @@ node scripts/verify.mjs  # ヘッドレスChromeでの起動検証(npm run dev �
 ## 今後の候補
 
 島と座礁・宝探し / 敵の拿捕(接舷戦) / 複数艦隊戦 / 帆の個別操作(縮帆) / 交易
+
+## ライセンス
+
+コードは [MIT License](LICENSE)。同梱フォント(Noto Sans JP)は [SIL OFL 1.1](okitsunami-bevy/assets/fonts/OFL.txt)、`okitsunami-bevy/vendor/` の swash 修正版は MIT/Apache-2.0(原ライセンス同梱)です。
